@@ -3,7 +3,9 @@
      the app serves model.glb next to this page, and nothing here touches the network. -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:">
-<style>html,body,#root{height:100%;margin:0;overflow:hidden;background:transparent}body{font:13px system-ui;text-align:center}</style>
+<!-- #root is pinned to the viewport: a WebView sized as wrap-content (Compose's AndroidView default)
+     gives html a height of 0, and a 100% height chain then draws the pet into nothing. -->
+<style>html,body{height:100%;margin:0;overflow:hidden;background:transparent}#root{position:fixed;inset:0}body{font:13px system-ui;text-align:center}</style>
 <div id="root"></div>
 <script>
   // Any error shows in the room (and in Logcat as OpawPet), so a blank 3D view is never silent.

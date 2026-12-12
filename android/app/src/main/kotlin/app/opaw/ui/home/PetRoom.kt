@@ -224,7 +224,8 @@ fun PetRoom(
         val viewTop = (RoomCamera.HORIZON - RoomCamera.VIEW_HEIGHT / 2f) * s
         val view = Modifier.place(0f, viewTop, w, RoomCamera.VIEW_HEIGHT * s)
         val standing = if (animatedModel) {
-            Modifier.place(61f * s, 444f * s, 268f * s, 216f * s).roomPose(pose, s, true)
+            // Feet at (195, 651) like the flat pet; the rig draws the pet about 0.49 of this width long.
+            Modifier.place(-5f * s, 334f * s, 400f * s, 330f * s).roomPose(pose, s, true)
         } else Modifier.place(95f * s, 450f * s, 200f * s, 210f * s).roomPose(pose, s, false)
         pet(view, standing)
 

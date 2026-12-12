@@ -3,6 +3,7 @@ package app.opaw.ui.life
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -74,6 +75,9 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        // Match the Compose box. Left as wrap-content, the page's viewport has no
+                        // height and the 3D pet is drawn into a canvas 0 pixels tall.
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
