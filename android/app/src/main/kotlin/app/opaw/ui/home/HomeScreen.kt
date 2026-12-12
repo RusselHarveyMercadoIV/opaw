@@ -341,8 +341,11 @@ private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () 
         ) { view, standing ->
             if (live) {
                 Box(standing) {
-                    HostedPet(dog.id, Modifier.fillMaxSize(), demo = preview, pose = roomPose, scale = roomScale(dog.size)) {
-                        Text("Loading 3D…", Modifier.align(Alignment.Center), color = colors.muted)
+                    HostedPet(
+                        dog.id, Modifier.fillMaxSize(), demo = preview, pose = roomPose, scale = roomScale(dog.size),
+                        night = night, toy = room.piece(RoomSlot.TOY) != "toy-none",
+                    ) {
+                        Text("Loading 3D…", Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.4f)), color = colors.muted)
                     }
                 }
             } else RoomPet(data, view, standing, cue)

@@ -224,9 +224,9 @@ fun PetRoom(
         val viewTop = (RoomCamera.HORIZON - RoomCamera.VIEW_HEIGHT / 2f) * s
         val view = Modifier.place(0f, viewTop, w, RoomCamera.VIEW_HEIGHT * s)
         val standing = if (animatedModel) {
-            // Feet at (195, 651) like the flat pet; the rig draws the pet about 0.49 of this width long.
-            Modifier.place(-5f * s, 334f * s, 400f * s, 330f * s).roomPose(pose, s, true)
-        } else Modifier.place(95f * s, 450f * s, 200f * s, 210f * s).roomPose(pose, s, false)
+            // The 3D pet's page covers the room and walks the pet around it itself (opaw-avatar-service's roomSim).
+            Modifier.place(0f, 0f, w, constraints.maxHeight.toFloat())
+        } else Modifier.place(95f * s, 450f * s, 200f * s, 210f * s).roomPose(pose, s)
         pet(view, standing)
 
         // In front of the pet: the toy and the bowls, with the pet's food in its bowl (16e).
@@ -339,7 +339,7 @@ private fun TapSpot(area: Rect, s: Float, coins: Boolean = false, onTap: () -> U
  * left to the back right, small with distance, turning round, then the middle left and back to
  * the front, bobbing as it goes. Waiting stands by the bowl; sleeping curls up in the bed.
  */
-private fun Modifier.roomPose(pose: RoomPose, s: Float, animatedModel: Boolean): Modifier = composed {
+private fun Modifier.roomPose(pose: RoomPose, s: Float): Modifier = composed {
     val loop = rememberInfiniteTransition(label = "pose")
     val t by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart), label = "walk")
     val bob by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "bob")
@@ -354,15 +354,6 @@ private fun Modifier.roomPose(pose: RoomPose, s: Float, animatedModel: Boolean):
             RoomPose.SLEEP -> floatArrayOf(12f, -150f, 0.46f, 1f)
             RoomPose.STILL -> floatArrayOf(0f, 0f, 1f, 1f)
             RoomPose.WALK -> walkAt(t)
-        }
-        if (animatedModel) {
-            // The rig animates its own spine and legs. Room coordinates only place the feet.
-            transformOrigin = TransformOrigin(0.5f, 0.96f)
-            translationX = at[0] * s
-            translationY = at[1] * s
-            scaleX = at[2] * at[3]
-            scaleY = at[2]
-            return@graphicsLayer
         }
         val wave = (1 - cos(bob * 2 * PI).toFloat()) / 2f
         translationX = at[0] * s

@@ -3,6 +3,7 @@ package app.opaw.ui.life
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.util.Log
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
@@ -39,7 +40,17 @@ private const val PET_HOST = "appassets.androidplatform.net"
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, pose: RoomPose? = null, scale: Float = 1f, fallback: @Composable () -> Unit = {}) {
+internal fun HostedPet(
+    dogId: String,
+    modifier: Modifier,
+    demo: Boolean = false,
+    pose: RoomPose? = null,
+    scale: Float = 1f,
+    night: Boolean = false,
+    toy: Boolean = false,
+    water: Boolean = true,
+    fallback: @Composable () -> Unit = {},
+) {
     val app = rememberApp()
     val context = LocalContext.current
     val state = app.petModels.state(dogId)
@@ -57,11 +68,12 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
                 problem = e.message ?: "Couldn’t download the 3D pet."
             }
         }
-        val latestPose by rememberUpdatedState(pose)
-        val latestScale by rememberUpdatedState(scale)
+        // What the page needs to live in the room: the care pose, the pet's size and what's in the room.
+        val room = pose?.let { "{pose:'${it.name}',scale:${scale.coerceIn(0.3f, 1f)},night:$night,toy:$toy,water:$water}" }
+        val latestRoom by rememberUpdatedState(room)
         fun applyPose(view: WebView) {
-            val action = latestPose?.name ?: return
-            view.evaluateJavascript("window.opawRoomPose = '$action'; window.opawPetScale = ${latestScale.coerceIn(0.3f, 1f)}", null)
+            val shown = latestRoom ?: return
+            view.evaluateJavascript("window.opawRoom = $shown", null)
         }
         val source: (() -> java.io.InputStream)? = when {
             useDemo -> { { context.assets.open("pet-view/demo.glb") } }
@@ -75,7 +87,7 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    PetWebView(ctx).apply {
                         // Match the Compose box. Left as wrap-content, the page's viewport has no
                         // height and the 3D pet is drawn into a canvas 0 pixels tall.
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -108,6 +120,13 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             problem?.let { ProblemText(it, Modifier.align(Alignment.Center)) }
         }
     }
+}
+
+/** The pet's WebView covers the room but takes no touches: they go to the room's spots and the pet pager. */
+private class PetWebView(context: android.content.Context) : WebView(context) {
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent) = false
+    override fun dispatchTouchEvent(event: MotionEvent) = false
 }
 
 @Composable
