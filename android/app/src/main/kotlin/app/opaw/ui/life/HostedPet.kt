@@ -66,11 +66,10 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             else -> model?.let { file -> { file.inputStream() } }
         }
         if (source == null) {
-            if (problem == null) fallback()
-            else Box(modifier) { ProblemText(problem!!, Modifier.align(Alignment.Center)) }
-            return@key
-        }
-        Box(modifier) {
+            val shown = problem
+            if (shown == null) fallback()
+            else Box(modifier) { ProblemText(shown, Modifier.align(Alignment.Center)) }
+        } else Box(modifier) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
