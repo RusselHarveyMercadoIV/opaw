@@ -23,7 +23,9 @@ android {
         fun secret(name: String): String =
             (project.findProperty(name) as String?) ?: System.getenv(name) ?: localProperty(name) ?: ""
         buildConfigField("String", "SUPABASE_HOST", "\"${secret("SUPABASE_HOST")}\"")
-        buildConfigField("String", "OPAW_AVATAR_URL", "\"\"")
+        // New 3D pets come from the pet-avatar Edge Function. Release builds keep the older
+        // pet-model pipeline until pet-avatar has been tried on real phones.
+        buildConfigField("boolean", "PET_AVATARS", "false")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${secret("SUPABASE_ANON_KEY")}\"")
         // The Web OAuth client ID from Google Cloud, the same one set on Supabase's Google provider.
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${secret("GOOGLE_WEB_CLIENT_ID")}\"")
@@ -55,10 +57,9 @@ android {
         }
     }
 
-    val debugAvatar = System.getenv("OPAW_DEBUG_AVATAR_URL") ?: localProperty("OPAW_DEBUG_AVATAR_URL")
     buildTypes {
         debug {
-            if (!debugAvatar.isNullOrBlank()) buildConfigField("String", "OPAW_AVATAR_URL", "\"$debugAvatar\"")
+            buildConfigField("boolean", "PET_AVATARS", "true")
         }
         release {
             if (keystore != null) signingConfig = signingConfigs.getByName("upload")

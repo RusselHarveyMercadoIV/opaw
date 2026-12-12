@@ -1,7 +1,7 @@
 package app.opaw.ui.home
 
 import android.content.Intent
-import app.opaw.services.localAvatarDemo
+import app.opaw.services.avatarDemo
 import app.opaw.ui.life.HostedPet
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.opaw.data.dueDate
@@ -273,7 +273,7 @@ private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () 
     val model = app.petModels.state(dog.id)
     val hasModel = model.isReady && model.avatarOwner != null && model.avatarOwner == app.pack.userId
     var showHela by rememberSaveable(dog.id, hasModel) { mutableStateOf(previewByDefault && !hasModel) }
-    val preview = localAvatarDemo && showHela && !hasModel
+    val preview = avatarDemo && showHela && !hasModel
     val live = preview || hasModel
     val night = isNight(now)
     val hour = now.atZone(ZoneId.systemDefault()).hour
@@ -390,7 +390,7 @@ private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () 
                 contentAlignment = Alignment.Center,
             ) { Icon(DesignIcon.PENCIL, size = 18.dp, tint = if (night) Color.White else colors.ink) }
         }
-        if (localAvatarDemo) {
+        if (avatarDemo) {
             Row(Modifier.statusBarsPadding().padding(top = 148.dp, start = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 fun chip(action: () -> Unit) = Modifier.background(colors.surface, CircleShape)

@@ -2,26 +2,23 @@ package app.opaw.ui.life
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
-import android.net.http.SslCertificate
-import android.net.http.SslError
-import android.os.Build
 import android.util.Log
 import android.webkit.ConsoleMessage
-import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import app.opaw.BuildConfig
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -30,24 +27,33 @@ import app.opaw.ui.rememberApp
 import app.opaw.ui.home.RoomPose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import java.io.File
 
+/** The app's own origin for the 3D pet page; nothing on it reaches the network. */
+private const val PET_HOST = "appassets.androidplatform.net"
+
+/**
+ * The 3D pet, alive: the rig from opaw-avatar-service (assets/pet-view) in a WebView, with the
+ * pet's model served from this phone. [demo] shows the debug build's bundled pet instead.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, pose: RoomPose? = null, fallback: @Composable () -> Unit = {}) {
     val app = rememberApp()
-    val owner = app.petModels.state(dogId).avatarOwner
-    key(dogId, owner, app.pack.userId, demo) {
-        var url by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val state = app.petModels.state(dogId)
+    val owner = state.avatarOwner
+    key(dogId, owner, state.jobId, app.pack.userId, demo) {
+        var model by remember { mutableStateOf<File?>(null) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        val useDemo = demo && avatarDemo
         LaunchedEffect(Unit) {
-            if (demo && localAvatarDemo) {
-                url = "$avatarBase/demo"
-            } else if (owner != null && owner == app.pack.userId) {
-                url = runCatching {
-                    val data = app.pack.avatarRequest(owner, dogId, "/view", "POST")
-                    val ticket = JSONObject(String(data)).getString("ticket")
-                    "$avatarBase/view#$ticket"
-                }.getOrNull()
+            if (useDemo || owner == null || owner != app.pack.userId || state.jobId == null) return@LaunchedEffect
+            try {
+                model = app.pack.avatarModel(context, owner, dogId, state.jobId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                problem = e.message ?: "Couldn’t download the 3D pet."
             }
         }
         val latestPose by rememberUpdatedState(pose)
@@ -55,13 +61,20 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             val action = latestPose?.name ?: return
             view.evaluateJavascript("window.opawRoomPose = '$action'", null)
         }
-        var problem by remember { mutableStateOf<String?>(null) }
-        val target = url
-        if (target == null) fallback() else Box(modifier) {
+        val source: (() -> java.io.InputStream)? = when {
+            useDemo -> { { context.assets.open("pet-view/demo.glb") } }
+            else -> model?.let { file -> { file.inputStream() } }
+        }
+        if (source == null) {
+            if (problem == null) fallback()
+            else Box(modifier) { ProblemText(problem!!, Modifier.align(Alignment.Center)) }
+            return@key
+        }
+        Box(modifier) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    WebView(context).apply {
+                factory = { ctx ->
+                    WebView(ctx).apply {
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
@@ -75,41 +88,39 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView, url: String) = applyPose(view)
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                                // Debug builds trust the Mac's own certificate, and only that exact one.
-                                if (isDebugMacCertificate(context, error.certificate)) handler.proceed()
-                                else { handler.cancel(); problem = "Certificate rejected (error ${error.primaryError})" }
-                            }
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
+                                petAsset(ctx, request, source)
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                if (request.isForMainFrame) problem = "Can’t reach the 3D service: ${error.description}"
-                            }
-                            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                                if (request.isForMainFrame) problem = "3D service answered ${response.statusCode}"
+                                if (request.isForMainFrame) problem = "3D view didn’t load: ${error.description}"
                             }
                         }
-                        loadUrl(target)
+                        loadUrl("https://$PET_HOST/pet-view/index.html")
                     }
                 },
                 update = { view -> applyPose(view) },
                 onReset = null,
                 onRelease = { it.destroy() },
             )
-            problem?.let { Text(it, Modifier.align(androidx.compose.ui.Alignment.Center).padding(8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            problem?.let { ProblemText(it, Modifier.align(Alignment.Center)) }
         }
     }
 }
 
-/** True only in debug builds, for the Mac's certificate bundled as res/raw/opaw_mac (the release build has none). */
-private fun isDebugMacCertificate(context: android.content.Context, certificate: SslCertificate?): Boolean {
-    if (!BuildConfig.DEBUG || certificate == null) return false
-    val id = context.resources.getIdentifier("opaw_mac", "raw", context.packageName)
-    if (id == 0) return false
-    val served = if (Build.VERSION.SDK_INT >= 29) certificate.x509Certificate?.encoded
-        else SslCertificate.saveState(certificate).getByteArray("x509-certificate")
-    val bundled = context.resources.openRawResource(id).use {
-        java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(it).encoded
+@Composable
+private fun ProblemText(text: String, modifier: Modifier) =
+    Text(text, modifier.padding(8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+/** The page and script from assets/pet-view, the pet's model as model.glb; anything else is refused. */
+private fun petAsset(context: android.content.Context, request: WebResourceRequest, model: () -> java.io.InputStream): WebResourceResponse {
+    val url = request.url
+    val refuse = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+    if (url.scheme != "https" || url.host != PET_HOST || request.method != "GET") return refuse
+    return when (url.path) {
+        "/pet-view/index.html" -> WebResourceResponse("text/html", "utf-8", context.assets.open("pet-view/index.html"))
+        "/pet-view/view.js" -> WebResourceResponse("text/javascript", "utf-8", context.assets.open("pet-view/view.js"))
+        "/pet-view/model.glb" -> WebResourceResponse("model/gltf-binary", null, model())
+        else -> refuse
     }
-    return served != null && served.contentEquals(bundled)
 }
 
 @Composable

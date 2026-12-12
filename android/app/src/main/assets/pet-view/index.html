@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- The 3D pet in a room. view.js is built from opaw-avatar-service (npm run app:view, OUT=this folder);
+     the app serves model.glb next to this page, and nothing here touches the network. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:">
+<style>html,body,#root{height:100%;margin:0;overflow:hidden;background:transparent}body{font:13px system-ui;text-align:center}</style>
+<div id="root"></div>
+<script>
+  // Any error shows in the room (and in Logcat as OpawPet), so a blank 3D view is never silent.
+  (function () {
+    function show(message) {
+      console.error(message);
+      var root = document.getElementById("root");
+      if (!root) return;
+      root.innerHTML = '<p style="color:#B3261E;padding:8px"></p>';
+      root.firstChild.textContent = "3D pet error: " + message;
+    }
+    window.addEventListener("error", function (e) { show((e.message || "script error") + (e.filename ? " @ " + e.filename + ":" + e.lineno : "")); });
+    window.addEventListener("unhandledrejection", function (e) { show(e.reason && e.reason.stack ? e.reason.stack : String(e.reason)); });
+    var canvas = document.createElement("canvas");
+    if (!(canvas.getContext("webgl2") || canvas.getContext("webgl"))) show("This phone's WebView has no WebGL.");
+  })();
+</script>
+<script src="view.js"></script>

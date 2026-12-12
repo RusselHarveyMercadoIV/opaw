@@ -1,7 +1,7 @@
 package app.opaw.ui.home
 
 import app.opaw.services.hostedAvatars
-import app.opaw.services.localAvatarDemo
+import app.opaw.services.avatarDemo
 import app.opaw.ui.life.HostedPet
 
 import androidx.compose.foundation.background
@@ -110,8 +110,8 @@ fun AvatarStudioScreen(dogId: String) {
             var demo by remember(dog.id) { mutableStateOf(false) }
             if (demo) HostedPet(dog.id, Modifier.fillMaxWidth().height(280.dp), demo = true)
             else PetAvatar(dog, rememberPetImage(dog), mood, Modifier.fillMaxWidth().height(280.dp), sticker = 6.dp, interactive = true)
-            if (localAvatarDemo) {
-                BlackPillButton(if (demo) "Back to ${dog.name}" else "Preview local 3D demo") { demo = !demo }
+            if (avatarDemo) {
+                BlackPillButton(if (demo) "Back to ${dog.name}" else "Preview the 3D demo pet") { demo = !demo }
             }
             if (!demo && model.isReady && model.avatarOwner == null) {
                 Text("Drag to spin ${dog.name} around", style = opaw(13.sp, FontWeight.Medium), color = colors.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
