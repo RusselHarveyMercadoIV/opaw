@@ -190,6 +190,7 @@ fun PetRoom(
     /** How full the food bowl is, 0 (empty: a meal is due) to 1; it goes down as the pet eats (16g). */
     food: Float = 1f,
     pose: RoomPose = RoomPose.WALK,
+    animatedModel: Boolean = false,
     /** The water bowl; the empty room of 14k has only the food bowl. */
     water: Boolean = true,
     /** What's in each spot (16b); the starters when not given. */
@@ -222,7 +223,9 @@ fun PetRoom(
         // The 3D pet's view, and the flat pet's place on the design (200 by 210, feet at 660).
         val viewTop = (RoomCamera.HORIZON - RoomCamera.VIEW_HEIGHT / 2f) * s
         val view = Modifier.place(0f, viewTop, w, RoomCamera.VIEW_HEIGHT * s)
-        val standing = Modifier.place(95f * s, 450f * s, 200f * s, 210f * s).roomPose(pose, s)
+        val standing = if (animatedModel) {
+            Modifier.place(61f * s, 444f * s, 268f * s, 216f * s).roomPose(pose, s, true)
+        } else Modifier.place(95f * s, 450f * s, 200f * s, 210f * s).roomPose(pose, s, false)
         pet(view, standing)
 
         // In front of the pet: the toy and the bowls, with the pet's food in its bowl (16e).
@@ -335,7 +338,7 @@ private fun TapSpot(area: Rect, s: Float, coins: Boolean = false, onTap: () -> U
  * left to the back right, small with distance, turning round, then the middle left and back to
  * the front, bobbing as it goes. Waiting stands by the bowl; sleeping curls up in the bed.
  */
-private fun Modifier.roomPose(pose: RoomPose, s: Float): Modifier = composed {
+private fun Modifier.roomPose(pose: RoomPose, s: Float, animatedModel: Boolean): Modifier = composed {
     val loop = rememberInfiniteTransition(label = "pose")
     val t by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart), label = "walk")
     val bob by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "bob")
@@ -350,6 +353,15 @@ private fun Modifier.roomPose(pose: RoomPose, s: Float): Modifier = composed {
             RoomPose.SLEEP -> floatArrayOf(12f, -150f, 0.46f, 1f)
             RoomPose.STILL -> floatArrayOf(0f, 0f, 1f, 1f)
             RoomPose.WALK -> walkAt(t)
+        }
+        if (animatedModel) {
+            // The rig animates its own spine and legs. Room coordinates only place the feet.
+            transformOrigin = TransformOrigin(0.5f, 0.96f)
+            translationX = at[0] * s
+            translationY = at[1] * s
+            scaleX = at[2] * at[3]
+            scaleY = at[2]
+            return@graphicsLayer
         }
         val wave = (1 - cos(bob * 2 * PI).toFloat()) / 2f
         translationX = at[0] * s

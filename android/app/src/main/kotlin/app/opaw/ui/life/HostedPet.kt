@@ -17,13 +17,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.opaw.services.*
 import app.opaw.ui.rememberApp
+import app.opaw.ui.home.RoomPose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, fallback: @Composable () -> Unit = {}) {
+internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, pose: RoomPose? = null, fallback: @Composable () -> Unit = {}) {
     val app = rememberApp()
     val owner = app.petModels.state(dogId).avatarOwner
     key(dogId, owner, app.pack.userId, demo) {
@@ -39,6 +40,11 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
                 }.getOrNull()
             }
         }
+        val latestPose by rememberUpdatedState(pose)
+        fun applyPose(view: WebView) {
+            val action = latestPose?.name ?: return
+            view.evaluateJavascript("window.opawRoomPose = '$action'", null)
+        }
         val target = url
         if (target == null) fallback() else AndroidView(
             modifier = modifier,
@@ -49,11 +55,13 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
                     settings.allowContentAccess = false
                     settings.javaScriptEnabled = true
                     webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String) = applyPose(view)
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     }
                     loadUrl(target)
                 }
             },
+            update = { view -> applyPose(view) },
             onReset = null,
             onRelease = { it.destroy() },
         )

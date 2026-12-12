@@ -1,6 +1,9 @@
 package app.opaw.ui.home
 
 import android.content.Intent
+import app.opaw.services.localAvatarDemo
+import app.opaw.ui.life.HostedPet
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.opaw.data.dueDate
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -150,6 +153,10 @@ fun HomeScreen() {
 
     val pager = rememberPagerState(initialPage = all.indexOfFirst { it.dog.id == activeId }.coerceAtLeast(0)) { all.size + 1 }
     val addPage = all.size
+    val previewId = rememberSaveable {
+        all.firstOrNull { it.dog.name.equals("Hela", ignoreCase = true) }?.dog?.id
+            ?: all[pager.currentPage.coerceIn(0, all.lastIndex)].dog.id
+    }
     LaunchedEffect(pager, all.size) {
         snapshotFlow { pager.currentPage }.collect { page ->
             val dog = all.getOrNull(page)?.dog ?: return@collect
@@ -170,6 +177,7 @@ fun HomeScreen() {
                     openToday = { navigator.push(Route.Today(data.dog.id)) },
                     openDecorate = { navigator.push(Route.Decorate(data.dog.id)) },
                     openWalk = { selectTab(AppTab.ACTIVITY) },
+                    previewByDefault = data.dog.id == previewId,
                     openStudio = { navigator.push(Route.Studio(data.dog.id)) },
                 )
             } else {
@@ -252,7 +260,7 @@ private fun roomAlerts(data: DogData, report: CareReport, now: Instant): List<Ro
 }
 
 @Composable
-private fun PetRoomPage(data: DogData, openToday: () -> Unit, openDecorate: () -> Unit, openWalk: () -> Unit, openStudio: () -> Unit) {
+private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () -> Unit, openDecorate: () -> Unit, openWalk: () -> Unit, openStudio: () -> Unit) {
     val app = rememberApp()
     val colors = Opaw.colors
     val haptics = rememberHaptics()
@@ -262,8 +270,11 @@ private fun PetRoomPage(data: DogData, openToday: () -> Unit, openDecorate: () -
     val report = data.careReport(now)
     val mood = MoodEngine.mood(data.careSnapshot(now), now)
     val image = rememberPetImage(dog)
-    // A rigged 3D pet roams the room; a flat one stands on the rug.
-    val roams = app.petModels.file(dog.id, mood) != null && app.petModels.motion(dog.id, "rest") != null
+    val model = app.petModels.state(dog.id)
+    val hasModel = model.isReady && model.avatarOwner != null && model.avatarOwner == app.pack.userId
+    var showHela by rememberSaveable(dog.id, hasModel) { mutableStateOf(previewByDefault && !hasModel) }
+    val preview = localAvatarDemo && showHela && !hasModel
+    val live = preview || hasModel
     val night = isNight(now)
     val hour = now.atZone(ZoneId.systemDefault()).hour
     val meal = mealName(hour)
@@ -299,20 +310,30 @@ private fun PetRoomPage(data: DogData, openToday: () -> Unit, openDecorate: () -
             food.animateTo(1f, androidx.compose.animation.core.tween(600))
         }
         val hungry = CareNeed.MEAL in report.needs && playing == null
+        val roomPose = when {
+            playing?.kind == RoomCue.Kind.EAT -> RoomPose.EAT
+            playing?.kind == RoomCue.Kind.DRINK -> RoomPose.DRINK
+            CareNeed.MEAL in report.needs -> RoomPose.WAIT
+            night && report.needs.isEmpty() -> RoomPose.SLEEP
+            else -> RoomPose.WALK
+        }
         PetRoom(
             night,
             alerts = roomAlerts(data, report, now).filterNot { playing != null && it.thing == RoomThing.BOWL && playing?.kind == RoomCue.Kind.EAT },
             food = if (hungry) 0f else food.value,
-            pose = when {
-                playing?.kind == RoomCue.Kind.EAT -> RoomPose.EAT
-                playing?.kind == RoomCue.Kind.DRINK -> RoomPose.DRINK
-                CareNeed.MEAL in report.needs -> RoomPose.WAIT
-                night && report.needs.isEmpty() -> RoomPose.SLEEP
-                else -> RoomPose.WALK
-            },
+            pose = roomPose,
+            animatedModel = live,
             pieces = { room.piece(it) },
             actions = RoomActions(onBowl = { log(CareKind.MEAL) }, onWater = { log(CareKind.WATER) }, onDoor = openWalk, onBed = openToday),
-        ) { view, standing -> RoomPet(data, view, standing, cue) }
+        ) { view, standing ->
+            if (live) {
+                Box(standing) {
+                    HostedPet(dog.id, Modifier.fillMaxSize(), demo = preview, pose = roomPose) {
+                        Text("Loading 3D…", Modifier.align(Alignment.Center), color = colors.muted)
+                    }
+                }
+            } else RoomPet(data, view, standing, cue)
+        }
         // The name, mood and Today ring, under the top bar and above anywhere the pet can reach.
         val eatingLine = when (playing?.kind) {
             RoomCue.Kind.EAT -> "Eating · " + (RoomCatalog.item(room.piece(RoomSlot.FOOD))?.title ?: "dinner").lowercase() to Action
@@ -369,7 +390,16 @@ private fun PetRoomPage(data: DogData, openToday: () -> Unit, openDecorate: () -
                 contentAlignment = Alignment.Center,
             ) { Icon(DesignIcon.PENCIL, size = 18.dp, tint = if (night) Color.White else colors.ink) }
         }
-        WelcomeOfferBar(Modifier.statusBarsPadding().padding(top = 148.dp).padding(horizontal = 24.dp))
+        if (localAvatarDemo) {
+            Row(Modifier.statusBarsPadding().padding(top = 148.dp, start = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                fun chip(action: () -> Unit) = Modifier.background(colors.surface, CircleShape)
+                    .pressable(onClick = action).padding(horizontal = 16.dp, vertical = 12.dp)
+                Text("3D Studio", chip(openStudio), color = colors.ink, style = opaw(14.sp, FontWeight.Bold))
+                if (!hasModel) Text(if (preview) "Hela 3D · Switch back" else "Try Hela in room",
+                    chip { showHela = !showHela }, color = Action, style = opaw(14.sp, FontWeight.Bold))
+            }
+        } else WelcomeOfferBar(Modifier.statusBarsPadding().padding(top = 148.dp).padding(horizontal = 24.dp))
     }
 }
 
