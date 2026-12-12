@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -33,6 +34,11 @@ class LifePhoto(val image: Bitmap, val send: Boolean, val angle: String = "")
 @Serializable
 data class PetModelState(
     val jobId: String? = null,
+    val avatarOwner: String? = null,
+    val avatarName: String = "",
+    val features: Map<String, String> = emptyMap(),
+    val issues: List<String> = emptyList(),
+    val remoteFailed: Boolean = false,
     /**
      * "none", "checking", "uploading", "cleaning", "reviewing", "modeling", "rigging", "saving",
      * "downloading", "done" or "failed". "reviewing" waits for the owner to approve the reference sheet.
@@ -206,7 +212,7 @@ class PetModelService(private val context: Context, private val pack: PackServic
      * Starts a job from photos of the same pet. Those marked [LifePhoto.send] go to Meshy, in the
      * order given (front first). Does nothing while a job for this pet is already running.
      */
-    fun start(dogId: String, photos: List<LifePhoto>, size: DogSize) {
+    fun start(dogId: String, photos: List<LifePhoto>, size: DogSize, name: String) {
         if (state(dogId).isWorking || photos.none { it.send }) return
         val height = when (size) {
             DogSize.SMALL -> 0.3
@@ -215,8 +221,16 @@ class PetModelService(private val context: Context, private val pack: PackServic
             DogSize.GIANT -> 0.8
         }
         hidden.remove(dogId)
-        save(dogId, PetModelState(stage = "checking", progress = 2, heightMeters = height, seen = false, startedAt = System.currentTimeMillis()))
+        val previous = state(dogId)
+        val owner = if (hostedAvatars) pack.userId ?: return fail(dogId, "Sign in with Google first.") else null
+        if (owner != null && previous.avatarOwner != null && previous.avatarOwner != owner) {
+            return fail(dogId, "Sign in as this pet’s owner.")
+        }
+        save(dogId, PetModelState(avatarOwner = owner, avatarName = name, stage = "checking", progress = 2, heightMeters = height, seen = false, startedAt = System.currentTimeMillis()))
         launch(dogId) {
+            if (owner != null && previous.remoteFailed) {
+                pack.avatarRequest(owner, dogId, method = "DELETE")
+            }
             // Photos to send come first, so `send` is a simple count.
             val ordered = photos.sortedByDescending { it.send }
             val names = withContext(Dispatchers.IO) {
@@ -248,8 +262,19 @@ class PetModelService(private val context: Context, private val pack: PackServic
     /** Tries a failed job again with the photos it already has. */
     fun retry(dogId: String) {
         val state = state(dogId)
-        if (!state.isFailed || state.send == 0) return
+        if (!state.isFailed || (state.send == 0 && (state.avatarOwner == null || state.jobId == null || state.remoteFailed))) return
         hidden.remove(dogId)
+        if (state.avatarOwner != null) {
+            save(dogId, state.copy(stage = "uploading", error = null))
+            launch(dogId) {
+                if (state.remoteFailed) {
+                    pack.avatarRequest(state.avatarOwner, dogId, method = "DELETE")
+                    save(dogId, state(dogId).copy(remoteFailed = false, jobId = null))
+                }
+                if (state(dogId).jobId == null) run(dogId) else follow(dogId)
+            }
+            return
+        }
         val previous = state.jobId
         save(dogId, state.copy(jobId = null, stage = "uploading", progress = LifeStep.CUTOUT.from, error = null, seen = false, startedAt = System.currentTimeMillis()))
         launch(dogId) {
@@ -265,6 +290,13 @@ class PetModelService(private val context: Context, private val pack: PackServic
     private suspend fun run(dogId: String) {
         val state = state(dogId)
         val files = photoFiles(dogId).take(state.send)
+        if (state.avatarOwner != null) {
+            val photo = withContext(Dispatchers.IO) { files.first().readBytes() }
+            val name = java.net.URLEncoder.encode(state.avatarName, "UTF-8")
+            val response = pack.avatarRequest(state.avatarOwner, dogId, "?name=$name", "PUT", photo)
+            save(dogId, state.copy(jobId = JSONObject(String(response)).getString("id")))
+            return follow(dogId)
+        }
         val span = LifeStep.CUTOUT.to - LifeStep.CUTOUT.from
         sheetFile(dogId).delete()
         val job = pack.startPetModel(dogId, files, state.heightMeters, state.angles.take(files.size)) { done ->
@@ -276,10 +308,20 @@ class PetModelService(private val context: Context, private val pack: PackServic
 
     private fun fail(dogId: String, message: String) = save(dogId, state(dogId).copy(stage = "failed", error = message))
 
-    /**
-     * The owner says the reference sheet looks like their pet: split it into its front and side
-     * views, send them, and follow the 3D model and skeleton to the end.
-     */
+    /** Confirm the current drawings, or request a redraw with optional corrections. */
+    fun answerAvatar(dogId: String, corrections: Map<String, String>? = null) {
+        val state = state(dogId)
+        val owner = state.avatarOwner ?: return
+        if (!state.isReviewing) return
+        save(dogId, state.copy(stage = "approving", error = null))
+        launch(dogId) {
+            val body = JSONObject().put("action", if (corrections == null) "confirm" else "redraw")
+            if (!corrections.isNullOrEmpty()) body.put("features", JSONObject(corrections))
+            pack.avatarRequest(owner, dogId, "/drawing", "POST", body.toString().toByteArray())
+            follow(dogId)
+        }
+    }
+
     fun approve(dogId: String) {
         val state = state(dogId)
         val id = state.jobId ?: return
@@ -339,6 +381,16 @@ class PetModelService(private val context: Context, private val pack: PackServic
     fun restore(dogId: String) {
         if (state(dogId).stage != "none") return
         scope.launch {
+            val owner = pack.userId
+            if (hostedAvatars && owner != null) {
+                val remote = runCatching { JSONObject(String(pack.avatarRequest(owner, dogId))) }.getOrNull()
+                if (state(dogId).stage != "none") return@launch
+                if (remote != null) {
+                    save(dogId, PetModelState(avatarOwner = owner, jobId = remote.getString("id"), stage = "saving"))
+                    this@PetModelService.launch(dogId) { follow(dogId) }
+                    return@launch
+                }
+            }
             // Nothing to bring back, or no connection: the pet simply stays as its photo.
             val rows = runCatching {
                 pack.householdRest("GET", "pet_models", query = "?dog_id=eq.$dogId&stage=eq.done&order=updated_at.desc&limit=1&select=id")
@@ -354,6 +406,8 @@ class PetModelService(private val context: Context, private val pack: PackServic
         File(context.filesDir, "models").listFiles()?.forEach { dir ->
             val state = state(dir.name)
             when {
+                state.avatarOwner != null && state.jobId != null && (state.isWorking || state.isReviewing) ->
+                    launch(dir.name) { follow(dir.name) }
                 // The sheet was ready but didn't make it to this phone: fetch it again.
                 state.isReviewing && !sheetFile(dir.name).exists() && state.jobId != null -> launch(dir.name) { follow(dir.name) }
                 state.stage == "approving" -> save(dir.name, state.copy(stage = "reviewing"))
@@ -366,7 +420,47 @@ class PetModelService(private val context: Context, private val pack: PackServic
         }
     }
 
+    private suspend fun followAvatar(dogId: String, owner: String) {
+        var failures = 0
+        while (true) {
+            val response = try {
+                pack.avatarRequest(owner, dogId)
+            } catch (e: java.io.IOException) {
+                if (++failures >= 5) throw e
+                delay(5000)
+                continue
+            }
+            failures = 0
+            val pet = JSONObject(String(response))
+            val current = state(dogId)
+            when (pet.getString("status")) {
+                "ready" -> return save(dogId, current.copy(stage = "done", progress = 100, error = null))
+                "failed" -> return save(dogId, current.copy(stage = "failed", remoteFailed = true,
+                    error = pet.optJSONObject("error")?.optString("message") ?: "Couldn’t make this pet."))
+                "drawing_check" -> {
+                    val features = pet.optJSONObject("features") ?: JSONObject()
+                    val issues = pet.getJSONArray("likeness")
+                    return save(dogId, current.copy(stage = "reviewing", progress = 26, error = null,
+                        features = features.keys().asSequence().associateWith { features.getString(it) },
+                        issues = List(issues.length()) { issues.getJSONObject(it).getString("note") },
+                        drawsLeft = pet.getInt("redraws_left")))
+                }
+                else -> {
+                    val stages = pet.getJSONObject("stages")
+                    val (stage, percent) = when {
+                        stages.optString("model") == "done" -> "rigging" to 78
+                        stages.optString("check") == "done" -> "modeling" to 40
+                        else -> "cleaning" to 20
+                    }
+                    save(dogId, current.copy(stage = stage, progress = percent))
+                }
+            }
+            delay(6000)
+        }
+    }
+
     private suspend fun follow(dogId: String) {
+        state(dogId).avatarOwner?.let { return followAvatar(dogId, it) }
         var failures = 0
         while (true) {
             val current = state(dogId)
@@ -408,7 +502,12 @@ class PetModelService(private val context: Context, private val pack: PackServic
         }
     }
 
-    fun delete(dogId: String) {
+    suspend fun delete(dogId: String) {
+        val current = state(dogId)
+        if (current.avatarOwner != null && current.isWorking) throw PackException("Wait for the 3D build to finish before deleting this pet.")
+        if (current.avatarOwner != null && current.jobId != null) {
+            pack.avatarRequest(current.avatarOwner, dogId, method = "DELETE")
+        }
         jobs.remove(dogId)?.cancel()
         states.remove(dogId)
         hidden.remove(dogId)

@@ -12,6 +12,11 @@ on:
     paths:
       - "android/**"
   workflow_dispatch:
+    inputs:
+      local_avatar:
+        description: 'Use the Mac avatar service over Wi-Fi'
+        type: boolean
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -53,6 +58,7 @@ jobs:
       - name: Build debug APK
         env:
           SUPABASE_HOST: ${{ secrets.SUPABASE_HOST }}
+          OPAW_DEBUG_AVATAR_URL: ${{ (inputs.local_avatar || github.ref == 'refs/heads/test/local-avatar') && 'https://192.168.1.5:8443' || '' }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           OPAW_DEBUG_KEYSTORE_BASE64: ${{ secrets.OPAW_DEBUG_KEYSTORE_BASE64 }}

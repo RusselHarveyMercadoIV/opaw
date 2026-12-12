@@ -1,5 +1,7 @@
 package app.opaw.ui.home
 
+import app.opaw.ui.life.HostedPet
+
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -281,6 +283,13 @@ fun PetAvatar(
 ) {
     val context = LocalContext.current
     val app = rememberApp()
+    val hosted = app.petModels.state(dog.id)
+    if (hosted.avatarOwner != null && hosted.isReady) {
+        HostedPet(dog.id, modifier) {
+            LivingPhoto(image, mood, modifier, sticker = sticker, faded = faded, onTap = onTap)
+        }
+        return
+    }
     // A 3D pet from "Bring to life" comes first, then motion clips, then the living photo.
     val model = app.petModels.file(dog.id, mood)
     val motion = app.petModels.motion(dog.id, app.petModels.clipName(mood))

@@ -218,7 +218,7 @@ fun OnboardingFlow(app: OpawApplication) {
 
     fun startLife() {
         haptics.medium()
-        app.petModels.start(draft.id, photos.photos(), draft.size)
+        app.petModels.start(draft.id, photos.photos(), draft.size, draft.displayName)
         lifeScreen = LifeScreen.PROGRESS
     }
 

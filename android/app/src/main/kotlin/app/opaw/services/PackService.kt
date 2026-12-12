@@ -200,6 +200,13 @@ class PackService(private val context: Context) {
         return current.user.id
     }
 
+    internal suspend fun avatarToken(owner: String): String {
+        ensureFreshSession()
+        val current = session ?: throw PackException("Sign in with Google first.")
+        if (current.user.id != owner) throw PackException("Sign in as this pet’s owner.")
+        return current.accessToken
+    }
+
     private fun requireUser(): String = userId ?: throw PackException("Join the Pack first.")
 
     private suspend fun rest(method: String, table: String, body: JsonElement? = null, query: String = "", prefer: String? = null): String {

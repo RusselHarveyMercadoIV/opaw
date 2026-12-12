@@ -430,10 +430,15 @@ internal fun EditDogScreen(data: DogData, onDone: () -> Unit) {
                 TextButton({
                     confirmDelete = false
                     app.scope.launch {
+                        try {
+                            app.petModels.delete(dog.id)
+                        } catch (e: java.io.IOException) {
+                            android.widget.Toast.makeText(app, e.message, android.widget.Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
                         PhotoStore.delete(app, dog.photoPath)
                         PhotoStore.delete(app, dog.cutoutPath)
                         AvatarClipStore.deleteAll(app, dog.id)
-                        app.petModels.delete(dog.id)
                         app.database.dogs().delete(dog)
                         app.settings.setActiveDog(null)
                         NotificationService.reschedule(app)

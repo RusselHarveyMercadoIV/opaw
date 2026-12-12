@@ -158,6 +158,7 @@ fun LifeProgressScreen(
         wasReady = state.isReady
     }
 
+    if (state.isReviewing && state.avatarOwner != null) return AvatarReview(dogId, name, state, modifier, onLeave)
     if (state.isReviewing) return LifeReview(dogId, name, modifier, onLeave, onRetake)
 
     Column(modifier) {
@@ -210,6 +211,7 @@ fun LifeProgressScreen(
             )
             Text(
                 when {
+                    state.isReady && state.avatarOwner != null -> "Your 3D pet is ready to meet you"
                     state.isReady -> "Avatar and ${app.petModels.clips(dogId).size} motion clips"
                     state.isFailed -> state.error ?: "Something went wrong."
                     else -> "${state.progress}% · About ${state.minutesLeft} min left"
@@ -228,7 +230,7 @@ fun LifeProgressScreen(
                 state.isReady -> BlackPillButton("Meet $name", onClick = onMeet)
                 state.isFailed -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (onRetake != null) BlackPillButton("Retake photos", Modifier.weight(1f), inverted = true, onClick = onRetake)
-                    BlackPillButton("Try again", Modifier.weight(1f), enabled = state.send > 0) { app.petModels.retry(dogId) }
+                    BlackPillButton("Try again", Modifier.weight(1f), enabled = state.send > 0 || (state.avatarOwner != null && state.jobId != null && !state.remoteFailed)) { app.petModels.retry(dogId) }
                 }
                 else -> BlackPillButton(leaveTitle, onClick = onLeave)
             }
@@ -325,11 +327,13 @@ private fun Checkpoint(step: LifeStep, state: PetModelState, first: Boolean, las
         }
         Column(Modifier.weight(1f).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(step.title, style = opaw(16.sp, FontWeight.ExtraBold), color = if (done || active) colors.ink else colors.ghost, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(if (state.avatarOwner == null) step.title else listOf("Photo", "Reading features", "Drawing and 3D model", "Animation", "Final touches")[step.ordinal], style = opaw(16.sp, FontWeight.ExtraBold), color = if (done || active) colors.ink else colors.ghost, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (active) Text("${(state.stepFraction * 100).roundToInt()}%", style = opaw(14.sp, FontWeight.ExtraBold), color = colors.ink)
             }
             if (active) {
-                if (step == LifeStep.MOTION) {
+                if (state.avatarOwner != null) {
+                    Text("You can leave this screen and come back.", style = opaw(13.sp, FontWeight.Medium), color = colors.muted)
+                } else if (step == LifeStep.MOTION) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // Bones first, then the clips, so each chip turns black a third of the way along.
                         listOf("rest", "walk", "run").forEachIndexed { index, clip ->
@@ -453,7 +457,8 @@ fun LifeRevealScreen(
 ) {
     val app = rememberApp()
     val haptics = rememberHaptics()
-    val clips = app.petModels.clips(dogId)
+    val hosted = app.petModels.state(dogId).avatarOwner != null
+    val clips = if (hosted) emptyList() else app.petModels.clips(dogId)
     var clip by remember { mutableStateOf("rest") }
     LaunchedEffect(dogId) { app.petModels.markSeen(dogId) }
 
@@ -473,11 +478,12 @@ fun LifeRevealScreen(
                 Rays(Modifier.size(400.dp).spinning(24000))
                 Box(Modifier.size(280.dp).background(Color.White.copy(alpha = 0.95f), CircleShape))
                 Box(Modifier.align(Alignment.Center).offset(y = 130.dp).size(180.dp, 30.dp).background(Color(0xFFFFE3CF), CircleShape))
-                app.petModels.clip(dogId, clip)?.let { file ->
+                if (hosted) HostedPet(dogId, Modifier.size(320.dp)) { Text("Connect to load your pet") }
+                else app.petModels.clip(dogId, clip)?.let { file ->
                     val motion = app.petModels.motion(dogId, clip)
                     PetModel3D(file, Modifier.size(320.dp), interactive = true, breathe = motion == null && file.nameWithoutExtension == "rest", motion = motion)
                 }
-                SetupChip(
+                if (!hosted) SetupChip(
                     "Drag to spin", Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                     background = Color.Black.copy(alpha = 0.25f), color = Color.White, flat = true,
                 ) { Icon(DesignIcon.REFRESH, size = 16.dp, tint = Color.White) }
@@ -505,7 +511,7 @@ fun LifeRevealScreen(
             Spacer(Modifier.height(18.dp))
             SetupFoot {
                 OrangeButton(doneTitle ?: "Take $name home", white = true, onClick = onDone)
-                if (onRetake != null) SetupLink("Change the look", color = Color.White, onClick = onRetake)
+                if (!hosted && onRetake != null) SetupLink("Change the look", color = Color.White, onClick = onRetake)
             }
         }
     }

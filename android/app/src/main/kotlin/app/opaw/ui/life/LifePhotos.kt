@@ -1,5 +1,7 @@
 package app.opaw.ui.life
 
+import app.opaw.services.hostedAvatars
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -208,15 +210,15 @@ class LifePhotos(private val scope: CoroutineScope, private val folder: File? = 
     val scanning: Boolean get() = LifeAngle.entries.any(::isScanning)
 
     /** The next empty slot, in the order the design asks for them. */
-    val next: LifeAngle? get() = LifeAngle.entries.firstOrNull { it !in shots }
+    val next: LifeAngle? get() = if (hostedAvatars) LifeAngle.FRONT.takeUnless { it in shots } else LifeAngle.entries.firstOrNull { it !in shots }
 
     /** The front and at least one side: the side is where the pet's length comes from. */
-    val isReady: Boolean get() = isGood(LifeAngle.FRONT) && (isGood(LifeAngle.LEFT) || isGood(LifeAngle.RIGHT)) && !scanning
+    val isReady: Boolean get() = isGood(LifeAngle.FRONT) && (hostedAvatars || isGood(LifeAngle.LEFT) || isGood(LifeAngle.RIGHT)) && !scanning
 
     /** What to hand to the 3D job: every good photo, as a cut-out. */
-    fun photos(): List<LifePhoto> = LifeAngle.entries.filter(::isGood).mapNotNull { angle ->
+    fun photos(): List<LifePhoto> = LifeAngle.entries.filter { isGood(it) && (!hostedAvatars || it == LifeAngle.FRONT) }.mapNotNull { angle ->
         val shot = shots[angle] ?: return@mapNotNull null
-        LifePhoto(shot.cutout ?: shot.photo, send = true, angle = angle.name.lowercase())
+        LifePhoto(if (hostedAvatars) shot.photo else shot.cutout ?: shot.photo, send = true, angle = angle.name.lowercase())
     }
 
     /** "2 of 5 · add a side" */
@@ -226,6 +228,7 @@ class LifePhotos(private val scope: CoroutineScope, private val folder: File? = 
             state.isWorking -> "Photos locked while $name comes to life"
             state.isReady -> "$name is ready"
             scanning -> "Taking a good look…"
+            hostedAvatars -> if (isReady) "Ready to draw $name" else "Add a clear front photo"
             LifeAngle.entries.any { problem(it) != null } -> "Retake the marked photo"
             shots.isNotEmpty() && !isGood(LifeAngle.FRONT) -> "Start with the front"
             !isReady -> "$good of $total · add a side for $name's real length"
@@ -279,12 +282,12 @@ fun LifePhotosGrid(
         header()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             SetupTitle(
-                "Photos from every side",
-                "Front, both sides and back, standing up. Your 3D pet is shaped from these.",
+                if (hostedAvatars) "One photo of $name" else "Photos from every side",
+                if (hostedAvatars) "Show the whole dog in good light. You’ll check two drawings before we build in 3D." else "Front, both sides and back, standing up. Your 3D pet is shaped from these.",
                 Modifier.padding(top = 18.dp),
             )
             Column(Modifier.padding(horizontal = 24.dp).padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in LifeAngle.entries.chunked(2)) {
+                for (row in LifeAngle.entries.take(if (hostedAvatars) 1 else LifeAngle.entries.size).chunked(2)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (angle in row) {
                             LifeSlot(
@@ -511,7 +514,7 @@ fun LifeCamera(photos: LifePhotos, start: LifeAngle, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    for (option in LifeAngle.entries) {
+                    for (option in LifeAngle.entries.filter { !hostedAvatars || it == LifeAngle.FRONT }) {
                         val on = option == angle
                         val done = option in photos.shots
                         Row(

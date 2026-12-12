@@ -1,5 +1,9 @@
 package app.opaw.ui.home
 
+import app.opaw.services.hostedAvatars
+import app.opaw.services.localAvatarDemo
+import app.opaw.ui.life.HostedPet
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -103,11 +107,16 @@ fun AvatarStudioScreen(dogId: String) {
     Column(Modifier.fillMaxSize().background(colors.cream).statusBarsPadding()) {
         ScreenHeader("Avatar", leading = { RoundIcon(DesignIcon.BACK, onClick = navigator::pop) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            PetAvatar(dog, rememberPetImage(dog), mood, Modifier.fillMaxWidth().height(280.dp), sticker = 6.dp, interactive = true)
-            if (model.isReady) {
+            var demo by remember(dog.id) { mutableStateOf(false) }
+            if (demo) HostedPet(dog.id, Modifier.fillMaxWidth().height(280.dp), demo = true)
+            else PetAvatar(dog, rememberPetImage(dog), mood, Modifier.fillMaxWidth().height(280.dp), sticker = 6.dp, interactive = true)
+            if (localAvatarDemo) {
+                BlackPillButton(if (demo) "Back to ${dog.name}" else "Preview local 3D demo") { demo = !demo }
+            }
+            if (!demo && model.isReady && model.avatarOwner == null) {
                 Text("Drag to spin ${dog.name} around", style = opaw(13.sp, FontWeight.Medium), color = colors.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!demo && model.avatarOwner == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AvatarMood.entries.forEach { option -> ChoiceChip(option.raw.replaceFirstChar(Char::uppercase), option == mood) { mood = option } }
             }
             Text("3D pet", style = opaw(13.sp, FontWeight.Bold), color = colors.muted, modifier = Modifier.padding(top = 8.dp))
@@ -131,6 +140,9 @@ fun AvatarStudioScreen(dogId: String) {
                     ProgressBar(model.progress / 100f)
                     Text("${model.step.title}. Tap to see every step. You can leave this screen.", style = opaw(13.sp, FontWeight.Medium), color = colors.muted)
                 }
+                model.isReady && model.avatarOwner != null -> BlackPillButton("Meet ${dog.name} in 3D") {
+                    navigator.push(Route.Life(dog.id))
+                }
                 model.isReady -> Column(
                     Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(20.dp)).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -142,7 +154,7 @@ fun AvatarStudioScreen(dogId: String) {
                     Text("Walks when happy, runs when restless or proud, and rests the rest of the time.", style = opaw(13.sp, FontWeight.Medium), color = colors.muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BlackPillButton("Play clips", Modifier.weight(1f), height = 52.dp, fontSize = 16) { navigator.push(Route.Life(dog.id)) }
-                        BlackPillButton("New photos", Modifier.weight(1f), enabled = app.premium.isPremium, height = 52.dp, inverted = true, fontSize = 16) {
+                        BlackPillButton(if (hostedAvatars) "Make 3D" else "New photos", Modifier.weight(1f), enabled = app.premium.isPremium, height = 52.dp, inverted = true, fontSize = 16) {
                             navigator.push(Route.LifePhotos(dog.id))
                         }
                     }

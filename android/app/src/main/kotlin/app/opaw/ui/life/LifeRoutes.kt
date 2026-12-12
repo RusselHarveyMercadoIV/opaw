@@ -78,7 +78,7 @@ fun LifePhotosRoute(dogId: String) {
                 BlackPillButton("Bring ${dog.name} to life", enabled = photos.isReady && app.pack.isConfigured) {
                     if (!app.premium.isPremium) return@BlackPillButton navigator.push(Route.Paywall)
                     haptics.medium()
-                    app.petModels.start(dogId, photos.photos(), dog.size)
+                    app.petModels.start(dogId, photos.photos(), dog.size, dog.name)
                     navigator.pop()
                     navigator.push(Route.Life(dogId))
                 }
