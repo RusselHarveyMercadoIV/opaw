@@ -2,6 +2,7 @@ package app.opaw.ui.home
 
 import android.content.Intent
 import app.opaw.services.avatarDemo
+import app.opaw.core.DogSize
 import app.opaw.ui.life.HostedPet
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.opaw.data.dueDate
@@ -259,6 +260,18 @@ private fun roomAlerts(data: DogData, report: CareReport, now: Instant): List<Ro
     return alerts.values.toList()
 }
 
+/**
+ * How much of the room's pet view a 3D pet fills, by its size: giant dogs fill it, smaller ones
+ * stand smaller on the same spot. Gentler than real shoulder heights (30 to 80 cm), so a small
+ * dog stays easy to see.
+ */
+private fun roomScale(size: DogSize): Float = when (size) {
+    DogSize.SMALL -> 0.55f
+    DogSize.MEDIUM -> 0.72f
+    DogSize.LARGE -> 0.87f
+    DogSize.GIANT -> 1f
+}
+
 @Composable
 private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () -> Unit, openDecorate: () -> Unit, openWalk: () -> Unit, openStudio: () -> Unit) {
     val app = rememberApp()
@@ -328,7 +341,7 @@ private fun PetRoomPage(data: DogData, previewByDefault: Boolean, openToday: () 
         ) { view, standing ->
             if (live) {
                 Box(standing) {
-                    HostedPet(dog.id, Modifier.fillMaxSize(), demo = preview, pose = roomPose) {
+                    HostedPet(dog.id, Modifier.fillMaxSize(), demo = preview, pose = roomPose, scale = roomScale(dog.size)) {
                         Text("Loading 3D…", Modifier.align(Alignment.Center), color = colors.muted)
                     }
                 }

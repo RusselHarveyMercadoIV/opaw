@@ -39,7 +39,7 @@ private const val PET_HOST = "appassets.androidplatform.net"
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, pose: RoomPose? = null, fallback: @Composable () -> Unit = {}) {
+internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false, pose: RoomPose? = null, scale: Float = 1f, fallback: @Composable () -> Unit = {}) {
     val app = rememberApp()
     val context = LocalContext.current
     val state = app.petModels.state(dogId)
@@ -58,9 +58,10 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             }
         }
         val latestPose by rememberUpdatedState(pose)
+        val latestScale by rememberUpdatedState(scale)
         fun applyPose(view: WebView) {
             val action = latestPose?.name ?: return
-            view.evaluateJavascript("window.opawRoomPose = '$action'", null)
+            view.evaluateJavascript("window.opawRoomPose = '$action'; window.opawPetScale = ${latestScale.coerceIn(0.3f, 1f)}", null)
         }
         val source: (() -> java.io.InputStream)? = when {
             useDemo -> { { context.assets.open("pet-view/demo.glb") } }
