@@ -2,9 +2,19 @@ package app.opaw.ui.life
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
+import android.net.http.SslCertificate
+import android.net.http.SslError
+import android.os.Build
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import app.opaw.BuildConfig
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -45,27 +55,61 @@ internal fun HostedPet(dogId: String, modifier: Modifier, demo: Boolean = false,
             val action = latestPose?.name ?: return
             view.evaluateJavascript("window.opawRoomPose = '$action'", null)
         }
+        var problem by remember { mutableStateOf<String?>(null) }
         val target = url
-        if (target == null) fallback() else AndroidView(
-            modifier = modifier,
-            factory = { context ->
-                WebView(context).apply {
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.javaScriptEnabled = true
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String) = applyPose(view)
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        if (target == null) fallback() else Box(modifier) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.javaScriptEnabled = true
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                Log.i("OpawPet", "${message.messageLevel()} ${message.message()} @${message.sourceId()}:${message.lineNumber()}")
+                                return true
+                            }
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String) = applyPose(view)
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                                // Debug builds trust the Mac's own certificate, and only that exact one.
+                                if (isDebugMacCertificate(context, error.certificate)) handler.proceed()
+                                else { handler.cancel(); problem = "Certificate rejected (error ${error.primaryError})" }
+                            }
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                if (request.isForMainFrame) problem = "Can’t reach the 3D service: ${error.description}"
+                            }
+                            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                                if (request.isForMainFrame) problem = "3D service answered ${response.statusCode}"
+                            }
+                        }
+                        loadUrl(target)
                     }
-                    loadUrl(target)
-                }
-            },
-            update = { view -> applyPose(view) },
-            onReset = null,
-            onRelease = { it.destroy() },
-        )
+                },
+                update = { view -> applyPose(view) },
+                onReset = null,
+                onRelease = { it.destroy() },
+            )
+            problem?.let { Text(it, Modifier.align(androidx.compose.ui.Alignment.Center).padding(8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
     }
+}
+
+/** True only in debug builds, for the Mac's certificate bundled as res/raw/opaw_mac (the release build has none). */
+private fun isDebugMacCertificate(context: android.content.Context, certificate: SslCertificate?): Boolean {
+    if (!BuildConfig.DEBUG || certificate == null) return false
+    val id = context.resources.getIdentifier("opaw_mac", "raw", context.packageName)
+    if (id == 0) return false
+    val served = if (Build.VERSION.SDK_INT >= 29) certificate.x509Certificate?.encoded
+        else SslCertificate.saveState(certificate).getByteArray("x509-certificate")
+    val bundled = context.resources.openRawResource(id).use {
+        java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(it).encoded
+    }
+    return served != null && served.contentEquals(bundled)
 }
 
 @Composable
