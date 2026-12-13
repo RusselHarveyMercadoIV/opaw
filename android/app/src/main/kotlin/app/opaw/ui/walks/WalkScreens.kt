@@ -109,6 +109,9 @@ import app.opaw.ui.components.Icon
 import app.opaw.ui.components.Action
 import app.opaw.ui.components.Ink
 import app.opaw.ui.components.LoopMotion
+import app.opaw.ui.components.TabHeader
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.opaw.ui.components.PetChip
 import app.opaw.ui.components.RoundIcon
 import app.opaw.ui.components.StatColumn
@@ -188,11 +191,9 @@ private fun ActivityScreen(dogs: List<Dog>, data: DogData?, activity: WalkActivi
     }
 
     Box(Modifier.fillMaxSize().background(colors.cream)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 200.dp)) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
-                Box(Modifier.align(Alignment.CenterStart)) { PetChip(data?.dog, dogs, onSelectDog) }
-                Text("Activity", style = opaw(22.sp, FontWeight.Black), color = colors.ink, modifier = Modifier.align(Alignment.Center))
-                RoundIcon(DesignIcon.TROPHY, Modifier.align(Alignment.CenterEnd), onClick = { navigator.push(Route.Challenges) })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(bottom = 190.dp)) {
+            TabHeader("Walk", pet = { PetChip(data?.dog, dogs, onSelectDog) }) {
+                RoundIcon(DesignIcon.TROPHY, Modifier.semantics { contentDescription = "Challenges" }, size = 48.dp, onClick = { navigator.push(Route.Challenges) })
             }
             if (data != null) {
                 GoalCard(data, Modifier.padding(horizontal = 20.dp).padding(top = 16.dp))
@@ -220,7 +221,7 @@ private fun ActivityScreen(dogs: List<Dog>, data: DogData?, activity: WalkActivi
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (authorized) "Start ${activity.title.lowercase()}" else if (denied) "Turn on location in Settings" else "Allow location to start",
+                    if (authorized) "Start ${activity.title.lowercase()}" else if (denied) "Open settings" else "Allow location",
                     style = opaw(17.sp, FontWeight.ExtraBold), color = Color.White, maxLines = 1,
                 )
             }

@@ -65,39 +65,39 @@ data class OpawColors(
 )
 
 private val LightColors = OpawColors(
-    cream = Color(0xFFF4F4F5),
-    ink = Color(0xFF111111),
+    cream = Color(0xFFFAF7F2),
+    ink = Color(0xFF28231F),
     onInk = Color(0xFFFFFFFF),
-    action = Color(0xFFF2600C),
+    action = Color(0xFFC44A12),
     onAction = Color(0xFFFFFFFF),
     brand = Color(0xFFFF7A1A),
-    brandText = Color(0xFFB84300),
+    brandText = Color(0xFFA63B0C),
     surface = Color(0xFFFFFFFF),
-    chip = Color(0xFFF1F1F2),
-    muted = Color(0xFF666666),
-    hairline = Color(0xFFEEEEEE),
-    faint = Color(0xFF666666),
-    softText = Color(0xFF666666),
+    chip = Color(0xFFF5EFE7),
+    muted = Color(0xFF6E635B),
+    hairline = Color(0xFFEEE7DF),
+    faint = Color(0xFF6E635B),
+    softText = Color(0xFF6E635B),
     ghost = Color(0xFFBBBBBB),
-    track = Color(0xFFE6E6E8),
+    track = Color(0xFFEBE4DC),
 )
 
 private val DarkColors = OpawColors(
-    cream = Color(0xFF0B0B0C),
+    cream = Color(0xFF181616),
     ink = Color(0xFFF5F5F5),
-    onInk = Color(0xFF111111),
-    action = Color(0xFFF2600C),
+    onInk = Color(0xFF28231F),
+    action = Color(0xFFC44A12),
     onAction = Color(0xFFFFFFFF),
     brand = Color(0xFFFF7A1A),
     brandText = Color(0xFFFF9A4D),
-    surface = Color(0xFF1C1C1E),
-    chip = Color(0xFF2C2C2E),
-    muted = Color(0xFF8E8E93),
-    hairline = Color(0xFF2C2C2E),
+    surface = Color(0xFF252221),
+    chip = Color(0xFF383331),
+    muted = Color(0xFFBDB1A8),
+    hairline = Color(0xFF383331),
     faint = Color(0xFF7C7C80),
     softText = Color(0xFFA1A1A6),
     ghost = Color(0xFF5C5C60),
-    track = Color(0xFF2C2C2E),
+    track = Color(0xFF383331),
 )
 
 object Space {
@@ -111,7 +111,7 @@ object Space {
 
 object Radius {
     val control = 20.dp
-    val card = 30.dp
+    val card = 24.dp
     val sheet = 40.dp
 }
 
@@ -166,6 +166,6 @@ fun Modifier.card(padding: Dp = 20.dp): Modifier = whiteCard().padding(padding)
 fun Modifier.whiteCard(radius: Dp = Radius.card): Modifier {
     val shape = RoundedCornerShape(radius)
     return this
-        .shadow(elevation = 12.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.05f))
+        .shadow(elevation = 7.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.05f))
         .background(Opaw.colors.surface, shape)
 }

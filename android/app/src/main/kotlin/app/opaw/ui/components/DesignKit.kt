@@ -64,10 +64,10 @@ import app.opaw.ui.theme.opaw
 // Pieces shared across screens. Mirrors DesignKit.swift and the shared views in Theme.swift.
 
 /** Ink: text and icons. */
-val Ink = Color(0xFF111111)
+val Ink = Color(0xFF28231F)
 
 /** The orange of buttons, selected states and progress. Same as `Opaw.colors.action`. */
-val Action = Color(0xFFF2600C)
+val Action = Color(0xFFC44A12)
 
 /** Settings > Haptics. Set from the settings store. */
 object Feedback {

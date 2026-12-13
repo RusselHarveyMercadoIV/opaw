@@ -5,9 +5,9 @@ import app.opaw.ui.walks.WalkTab
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -20,15 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,10 +41,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +79,6 @@ import app.opaw.ui.components.PawsBurstLayer
 import app.opaw.ui.components.pressable
 import app.opaw.ui.components.rememberHaptics
 import app.opaw.ui.theme.Opaw
-import app.opaw.ui.theme.Space
 import app.opaw.ui.theme.opaw
 import kotlinx.coroutines.launch
 
@@ -109,6 +102,9 @@ fun MainTabs() {
     // Detail screens and a running walk hide the bar, as in the design.
     val showsTabBar = navigator.stack.isEmpty() && !walkActive
 
+    BackHandler(enabled = !walkActive && navigator.stack.isEmpty() && selection != AppTab.HOME) {
+        selection = AppTab.HOME
+    }
     BackHandler(enabled = navigator.stack.isNotEmpty()) { navigator.pop() }
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalSelectTab provides { selection = it }) {
@@ -206,70 +202,38 @@ private fun ToastWatcher() {
     }
 }
 
-/**
- * The floating bottom bar: the current tab is a black pill with its name, the others are white
- * circles with just their icon.
- */
+/** Equal targets keep every destination in place as the selection changes. */
 @Composable
 fun FloatingTabBar(selection: AppTab, onSelect: (AppTab) -> Unit) {
     val haptics = rememberHaptics()
+    val colors = Opaw.colors
     Row(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = Space.l, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)
+            .widthIn(max = 510.dp).fillMaxWidth()
+            .shadow(12.dp, RoundedCornerShape(32.dp), spotColor = Color.Black.copy(alpha = 0.12f))
+            .background(colors.surface).padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppTab.entries.forEach { tab ->
-            val selected = tab == selection
-            Box(
-                Modifier
-                    .semantics { this.selected = selected }
+            val active = tab == selection
+            val fill by animateColorAsState(if (active) colors.action else colors.surface, label = "tab")
+            val tint = if (active) colors.onAction else colors.muted
+            Column(
+                Modifier.weight(1f).height(60.dp).semantics { selected = active }
                     .pressable(role = Role.Tab) {
-                        if (!selected) {
+                        if (!active) {
                             haptics.select()
                             onSelect(tab)
                         }
-                    },
+                    }.background(fill, RoundedCornerShape(27.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
-                if (selected) SelectedItem(tab) else Item(tab)
+                Icon(tab.icon, size = 21.dp, tint = tint, cutoutColor = fill)
+                Text(tab.title, style = opaw(12.sp, FontWeight.ExtraBold), color = tint, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
-
-@Composable
-private fun SelectedItem(tab: AppTab) {
-    val colors = Opaw.colors
-    Row(
-        Modifier
-            .height(64.dp)
-            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.22f))
-            .background(colors.action, RoundedCornerShape(50))
-            .padding(start = 20.dp, end = 24.dp)
-            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(tab.icon, size = 24.dp, tint = colors.onAction, cutoutColor = colors.action)
-        Spacer(Modifier.width(10.dp))
-        Text(tab.title, style = opaw(16.sp, FontWeight.ExtraBold), color = colors.onAction, maxLines = 1)
-    }
-}
-
-/** A tab you're not on: just its icon in a white circle. Only the selected tab shows its name (v3 audit). */
-@Composable
-private fun Item(tab: AppTab) {
-    val colors = Opaw.colors
-    Box(
-        Modifier
-            .size(64.dp)
-            .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
-            .background(colors.surface, CircleShape)
-            .semantics { contentDescription = tab.title },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(tab.icon, size = 24.dp, tint = colors.ink, cutoutColor = colors.surface)
     }
 }
 

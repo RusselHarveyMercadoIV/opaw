@@ -67,6 +67,10 @@ import app.opaw.ui.components.Icon
 import app.opaw.ui.components.Action
 import app.opaw.ui.components.Ink
 import app.opaw.ui.components.MiniFace
+import app.opaw.ui.components.TabHeader
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.navigationBarsPadding
 import app.opaw.ui.components.PetChip
 import app.opaw.ui.components.RoundIcon
 import app.opaw.ui.components.onHold
@@ -159,19 +163,13 @@ fun CareScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(Opaw.colors.cream)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 120.dp)) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
-                Box(Modifier.align(Alignment.CenterStart)) {
-                    PetChip(dog, dogs) { scope.launch { app.settings.setActiveDog(it.id) } }
-                }
-                Text("Care", style = opaw(22.sp, FontWeight.Black), color = Opaw.colors.ink, modifier = Modifier.align(Alignment.Center))
-                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RoundIcon(DesignIcon.PENCIL, onClick = { showEditTracks = true })
-                    RoundIcon(DesignIcon.SCHEDULE, onClick = { navigator.push(Route.Schedule(dog.id)) })
-                }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(bottom = 108.dp)) {
+            TabHeader("Care", pet = { PetChip(dog, dogs) { scope.launch { app.settings.setActiveDog(it.id) } } }) {
+                RoundIcon(DesignIcon.PENCIL, Modifier.semantics { contentDescription = "Edit care activities" }, size = 48.dp, onClick = { showEditTracks = true })
+                RoundIcon(DesignIcon.SCHEDULE, Modifier.semantics { contentDescription = "Reminders" }, size = 48.dp, onClick = { navigator.push(Route.Schedule(dog.id)) })
             }
-            StreakCard(data0, Modifier.padding(horizontal = 20.dp).padding(top = 16.dp)) { navigator.push(Route.History(dog.id)) }
             CareGrid(data0, now, Modifier.padding(horizontal = 20.dp).padding(top = 22.dp), onKind = { kind -> tap(kind) }, onDetails = { detailKind = it }, onCustom = ::tapCustom)
+            StreakCard(data0, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) { navigator.push(Route.History(dog.id)) }
             CaringCard(data0, now, Modifier.padding(horizontal = 20.dp).padding(top = 22.dp)) { pendingDelete = it }
         }
 
@@ -208,7 +206,7 @@ private fun StreakCard(data: DogData, modifier: Modifier, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(if (streak == 1) "1-day streak" else "$streak-day streak", style = opaw(22.sp, FontWeight.Black), color = colors.ink)
-            Text("Log 3 things a day", style = opaw(14.sp, FontWeight.Medium), color = colors.muted)
+            Text("View history  ›", style = opaw(14.sp, FontWeight.Medium), color = colors.muted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             bars.forEachIndexed { index, count ->

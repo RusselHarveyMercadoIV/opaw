@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -77,6 +78,9 @@ import app.opaw.ui.components.Icon
 import app.opaw.ui.components.Action
 import app.opaw.ui.components.Ink
 import app.opaw.ui.components.MiniFace
+import app.opaw.ui.components.TabHeader
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.opaw.ui.components.PetChip
 import app.opaw.ui.components.RoundIcon
 import app.opaw.ui.components.ToastHost
@@ -101,7 +105,7 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private enum class Filter(val title: String) { ALL("All"), WALKS("Walks"), MILESTONES("Milestones") }
+private enum class Filter(val title: String) { ALL("All"), PHOTOS("Photos"), WALKS("Walks"), MILESTONES("Milestones") }
 
 /** One entry in the feed behind Memories. Mirrors `MemoryFeed` in MemoriesView.swift. */
 private sealed interface Item {
@@ -140,12 +144,14 @@ private fun items(data: DogData, filter: Filter): List<Item> {
     val memories = data.memories
     val walks = data.walks
     val items = mutableListOf<Item>()
-    if (filter != Filter.MILESTONES) {
+    if (filter == Filter.ALL || filter == Filter.WALKS) {
         walks.forEach { walk -> items += Item.WalkItem(walk, memories.firstOrNull { it.walkId == walk.id && it.photoPath != null }) }
     }
-    if (filter == Filter.ALL) {
+    if (filter == Filter.ALL || filter == Filter.PHOTOS) {
         val linked = walks.map { it.id }.toSet()
-        val loose = memories.filter { it.walkId == null || it.walkId !in linked }.sortedByDescending { it.date }
+        val loose = memories.filter {
+            if (filter == Filter.PHOTOS) it.photoPath != null else it.walkId == null || it.walkId !in linked
+        }.sortedByDescending { it.date }
         val pending = mutableListOf<Memory>()
         fun flush() {
             val first = pending.firstOrNull() ?: return
@@ -163,7 +169,7 @@ private fun items(data: DogData, filter: Filter): List<Item> {
         }
         flush()
     }
-    if (filter != Filter.WALKS) items += milestones(data).map { Item.Milestone(it.first, it.second) }
+    if (filter == Filter.ALL || filter == Filter.MILESTONES) items += milestones(data).map { Item.Milestone(it.first, it.second) }
     return items.sortedByDescending { it.date }
 }
 
@@ -217,14 +223,11 @@ fun MemoriesScreen() {
     fun toggleFavorite(walk: Walk) = scope.launch { app.repository.saveWalk(walk.copy(isFavorite = !walk.isFavorite)) }
     fun toggleFavorite(memory: Memory) = scope.launch { app.repository.saveMemory(memory.copy(isFavorite = !memory.isFavorite)) }
 
-    Column(Modifier.fillMaxSize().background(colors.cream).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 120.dp)) {
-        // Same header as Care: pet chip, centred title, round action.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
-            Box(Modifier.align(Alignment.CenterStart)) { PetChip(data?.dog, dogs) { scope.launch { app.settings.setActiveDog(it.id) } } }
-            Text("Memories", style = opaw(22.sp, FontWeight.Black), color = colors.ink, modifier = Modifier.align(Alignment.Center))
-            RoundIcon(DesignIcon.CAMERA, Modifier.align(Alignment.CenterEnd), onClick = { if (data != null) showAdd = true })
+    Column(Modifier.fillMaxSize().background(colors.cream).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(bottom = 108.dp)) {
+        TabHeader("Memories", pet = { PetChip(data?.dog, dogs) { scope.launch { app.settings.setActiveDog(it.id) } } }) {
+            RoundIcon(DesignIcon.CAMERA, Modifier.semantics { contentDescription = "Add a memory" }, size = 48.dp, onClick = { if (data != null) showAdd = true })
         }
-        Row(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Filter.entries.forEach { option -> FilterPill(option.title, option == filter) { filter = option; haptics.select() } }
         }
         val d = data ?: return@Column
@@ -233,6 +236,7 @@ fun MemoriesScreen() {
             Text(
                 when (filter) {
                     Filter.ALL -> "Walks, photos and milestones with ${d.dog.name} will show up here."
+                    Filter.PHOTOS -> "Tap the camera to add a photo of ${d.dog.name}."
                     Filter.WALKS -> "Finish a walk and it shows up here."
                     Filter.MILESTONES -> "Milestones arrive as you care for ${d.dog.name}."
                 },

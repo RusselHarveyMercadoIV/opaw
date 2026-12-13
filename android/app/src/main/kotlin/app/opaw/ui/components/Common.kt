@@ -69,6 +69,18 @@ fun rememberPhoto(path: String?, maxDimension: Int = 1200): Bitmap? {
 @Composable
 fun rememberPetImage(dog: Dog?, maxDimension: Int = 1200): Bitmap? = rememberPhoto(dog?.cutoutPath ?: dog?.photoPath, maxDimension)
 
+/** Give pet selection and actions their own row so long names cannot collide with the title. */
+@Composable
+fun TabHeader(title: String, pet: @Composable () -> Unit, actions: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { pet() }
+            actions()
+        }
+        Text(title, Modifier.padding(top = 14.dp), style = opaw(32.sp, FontWeight.Black), color = Opaw.colors.ink)
+    }
+}
+
 /** The pet switcher chip in screen headers: a small avatar and the pet's name, with a menu of pets. */
 @Composable
 fun PetChip(dog: Dog?, dogs: List<Dog> = emptyList(), onSelect: (Dog) -> Unit = {}) {

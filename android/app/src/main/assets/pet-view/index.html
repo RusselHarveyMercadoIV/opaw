@@ -23,4 +23,49 @@
     if (!(canvas.getContext("webgl2") || canvas.getContext("webgl"))) show("This phone's WebView has no WebGL.");
   })();
 </script>
+<script>
+  // Select portrait mode before the first animation frame, even if Compose is still loading.
+  if (location.hash === "#portrait") window.opawRoom = { portrait: true, night: false };
+
+  // The app:view bundle dispatches here before stepping the room simulation.
+  // Use the rig's own seated pose and gaze. Its yaw convention faces the viewer at -π/2.
+  function drawPortrait(rig, renderer, canvas, root, state, time) {
+    const width = root.clientWidth, height = root.clientHeight;
+    if (!width || !height) return;
+    const loved = performance.now() < (window.lovedUntil || 0);
+    rig.setNight(state.night);
+    const pose = {
+      activity: loved ? "loved" : "sit", mood: loved ? "excited" : "happy",
+      moving: false, distanceCm: 0, airborneCm: 0, yaw: -Math.PI / 2, gaze: "viewer"
+    };
+    // Settle the skeleton before revealing it. Standing height alone clips the front
+    // paws because the room camera is angled down and paws extend toward the lens.
+    if (!canvas.portraitBounds) {
+      for (let step = 0; step < 18; step++) {
+        rig.update({ ...pose, t: step / 30 }, rig.height / 40.5);
+      }
+      rig.root.updateMatrixWorld(true);
+      const point = rig.root.position.clone();
+      const up = renderer.cam.up.clone().applyQuaternion(renderer.cam.quaternion);
+      let bottom = Infinity, top = -Infinity, halfWidth = 0;
+      rig.root.traverse(mesh => {
+        if (!mesh.isSkinnedMesh || mesh.material === rig.mats.outline) return;
+        const count = mesh.geometry.attributes.position.count;
+        for (let index = 0; index < count; index += Math.ceil(count / 5000)) {
+          mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld);
+          const y = point.dot(up);
+          bottom = Math.min(bottom, y);
+          top = Math.max(top, y);
+          halfWidth = Math.max(halfWidth, Math.abs(point.x));
+        }
+      });
+      canvas.portraitBounds = { bottom, top, halfWidth };
+    }
+    rig.update({ ...pose, t: time + 0.6 }, rig.height / 40.5);
+    const { bottom, top, halfWidth } = canvas.portraitBounds;
+    const scale = Math.min(height * 0.88 / (top - bottom), width * 0.44 / halfWidth);
+    const baseline = 0.94 + bottom * scale / height;
+    renderer.draw(rig, canvas, width, height, scale, baseline, Math.min(2, window.devicePixelRatio || 1));
+  }
+</script>
 <script src="view.js"></script>

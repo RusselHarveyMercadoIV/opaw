@@ -13,6 +13,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +47,7 @@ internal fun HostedPet(
     dogId: String,
     modifier: Modifier,
     demo: Boolean = false,
+    portrait: Boolean = false,
     pose: RoomPose? = null,
     scale: Float = 1f,
     night: Boolean = false,
@@ -55,7 +59,7 @@ internal fun HostedPet(
     val context = LocalContext.current
     val state = app.petModels.state(dogId)
     val owner = state.avatarOwner
-    key(dogId, owner, state.jobId, app.pack.userId, demo) {
+    key(dogId, owner, state.jobId, app.pack.userId, demo, portrait) {
         var model by remember { mutableStateOf<File?>(null) }
         var problem by remember { mutableStateOf<String?>(null) }
         val useDemo = demo && avatarDemo
@@ -69,7 +73,7 @@ internal fun HostedPet(
             }
         }
         // What the page needs to live in the room: the care pose, the pet's size and what's in the room.
-        val room = pose?.let { "{pose:'${it.name}',scale:${scale.coerceIn(0.3f, 1f)},night:$night,toy:$toy,water:$water}" }
+        val room = if (portrait) "{portrait:true,night:$night}" else pose?.let { "{pose:'${it.name}',scale:${scale.coerceIn(0.3f, 1f)},night:$night,toy:$toy,water:$water}" }
         val latestRoom by rememberUpdatedState(room)
         fun applyPose(view: WebView) {
             val shown = latestRoom ?: return
@@ -84,6 +88,7 @@ internal fun HostedPet(
             if (shown == null) fallback()
             else Box(modifier) { ProblemText(shown, Modifier.align(Alignment.Center)) }
         } else Box(modifier) {
+            var petView by remember { mutableStateOf<WebView?>(null) }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -110,13 +115,20 @@ internal fun HostedPet(
                                 if (request.isForMainFrame) problem = "3D view didn’t load: ${error.description}"
                             }
                         }
-                        loadUrl("https://$PET_HOST/pet-view/index.html")
+                        if (portrait) petView = this
+                        loadUrl("https://$PET_HOST/pet-view/index.html" + if (portrait) "#portrait" else "")
                     }
                 },
                 update = { view -> applyPose(view) },
                 onReset = null,
-                onRelease = { it.destroy() },
+                onRelease = { petView = null; it.destroy() },
             )
+            if (portrait) {
+                Box(Modifier.matchParentSize().semantics { contentDescription = "Pet your dog" }
+                    .clickable(interactionSource = null, indication = null) {
+                        petView?.evaluateJavascript("window.lovedUntil = performance.now() + 1900", null)
+                    })
+            }
             problem?.let { ProblemText(it, Modifier.align(Alignment.Center)) }
         }
     }
